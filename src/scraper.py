@@ -503,7 +503,7 @@ def _attempt_once(travel_date: date, *, artifacts_dir: Path | None) -> dict[str,
     # _attempt_once owns the Camoucat context manager itself (per plan);
     # _launch_browser only wraps the __enter__() call, so a launch
     # failure still gets translated into an actionable ScraperError.
-    # telemetry is on by default, reports to api.camoufox.com
+    # telemetry defaults on and phones home to api.camoufox.com
     camoucat_cm = Camoucat(headless=True, humanize=True, locale="en-GB", telemetry=False)
     browser = _launch_browser(camoucat_cm)
     page = None

@@ -62,14 +62,12 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12", cache: pip }
       - run: pip install -r requirements.txt
-      # No actions/cache for the Camoucat browser build: its cache path wasn't
-      # confirmed stable (docs/plans/005 §5.2); re-downloading each run is safe.
-      # Verify by actually launching: fetch has exited 0 / installed an
-      # unlaunchable build before (run 34164218307, runs 317-323).
+      # no actions/cache: camoucat's cache path isn't confirmed stable (plan 005 §5.2)
+      # verify by launching — "installed" has lied before (runs 34164218307, 317-323)
       - name: Fetch Camoucat browser
         run: |
           for attempt in 1 2 3; do
-            # || true: the step runs under bash -e, and a failed fetch must still reach the retry
+            # bash -e would otherwise skip the retry
             python -m camoucat fetch || true
             if python - <<'EOF'
           from camoucat.sync_api import Camoucat
