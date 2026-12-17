@@ -79,11 +79,15 @@ jobs:
       # "Camoufox browser not found", burning the full 30-minute budget on
       # dates that could never succeed. So verify install state ourselves
       # and retry a few times before giving up.
+      # pinned: from v159.0-beta.48 upstream renamed to camoucat (ships camoucat-bin; camoufox==0.5.5 wants camoufox-bin)
+      # check launch_path(), not list_installed() — the latter passed on every failed run 317-323
       - name: Fetch Camoufox browser
+        env:
+          CAMOUFOX_BROWSER_VERSION: official/159.0-beta.43
         run: |
           for attempt in 1 2 3; do
-            python -m camoufox fetch
-            if python -c "from camoufox.multiversion import list_installed; import sys; sys.exit(0 if list_installed() else 1)"; then
+            python -m camoufox fetch "$CAMOUFOX_BROWSER_VERSION"
+            if python -c "from camoufox.multiversion import get_active_path; from camoufox.pkgman import launch_path; p = get_active_path(); assert p, 'no active camoufox build'; print(launch_path(p))"; then
               echo "Camoufox browser installed."
               exit 0
             fi
