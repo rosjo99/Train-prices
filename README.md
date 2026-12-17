@@ -229,7 +229,7 @@ deployed (any push to `main` touching `src/term_dates.py` redeploys it
 
 ```
 pip install -r requirements.txt
-python -m camoufox fetch
+python -m camoucat fetch
 RESEND_API_KEY=... ALERT_EMAIL_TO=... MAX_DATES=1 TEST_RUN=1 python -m src.main
 ```
 

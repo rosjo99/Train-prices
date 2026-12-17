@@ -47,14 +47,14 @@ jobs:
     # scheduler (see src/main.py) rather than one at a time or in fixed
     # batches. The 1m50s-2m projection that used to justify 20 minutes here
     # was Chromium-derived (docs/plans/002 §1/§10, 003 §4.7/§11) and no
-    # longer holds: this repo now drives Camoufox (headless Firefox,
+    # longer holds: this repo now drives Camoucat (headless Firefox,
     # humanize=True), a fresh browser per attempt, which is expected to be
     # slower by an unmeasured amount, and
     # docs/plans/005-migrate-to-tpe.md §7.1 has also suspended the
     # single-attempt speculative-zone optimisation that used to shorten
     # the tail (FULL_RETRY_HORIZON_DAYS widened from 95 to 400 — see
     # src/main.py). 30 minutes is provisional headroom until a real full
-    # run under Camoufox produces a measured number (see that plan's
+    # run under Camoucat produces a measured number (see that plan's
     # §7.2/§9) — it is not itself a measurement.
     timeout-minutes: 30
     steps:
@@ -62,39 +62,28 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12", cache: pip }
       - run: pip install -r requirements.txt
-      # No actions/cache step for the Camoufox browser build: unlike
-      # Playwright's fixed ~/.cache/ms-playwright, Camoufox's own cache
-      # location was not confirmed as a stable, non-user-scoped path
-      # during this migration (see docs/plans/005-migrate-to-tpe.md
-      # §5.2) — `python -m camoufox path` would need to be checked live
-      # before caching it. Caching the wrong directory would silently
-      # cache nothing useful, so this is dropped rather than guessed;
-      # re-downloading the browser build every run is a correctness-
-      # neutral cost, not a correctness risk.
-      # `camoufox fetch` exits 0 even when it fails (e.g. a transient
-      # api.github.com timeout while syncing the official repo's release
-      # list) — it just prints "not found in cache" and returns. Confirmed
-      # in run 34164218307 (2026-09-07): a 504 during that sync left no
-      # browser installed, and every scrape that run failed with
-      # "Camoufox browser not found", burning the full 30-minute budget on
-      # dates that could never succeed. So verify install state ourselves
-      # and retry a few times before giving up.
-      # pinned: from v159.0-beta.48 upstream renamed to camoucat (ships camoucat-bin; camoufox==0.5.5 wants camoufox-bin)
-      # check launch_path(), not list_installed() — the latter passed on every failed run 317-323
-      - name: Fetch Camoufox browser
-        env:
-          CAMOUFOX_BROWSER_VERSION: official/159.0-beta.43
+      # No actions/cache for the Camoucat browser build: its cache path wasn't
+      # confirmed stable (docs/plans/005 §5.2); re-downloading each run is safe.
+      # Verify by actually launching: fetch has exited 0 / installed an
+      # unlaunchable build before (run 34164218307, runs 317-323).
+      - name: Fetch Camoucat browser
         run: |
           for attempt in 1 2 3; do
-            python -m camoufox fetch "$CAMOUFOX_BROWSER_VERSION"
-            if python -c "from camoufox.multiversion import get_active_path; from camoufox.pkgman import launch_path; p = get_active_path(); assert p, 'no active camoufox build'; print(launch_path(p))"; then
-              echo "Camoufox browser installed."
+            # || true: the step runs under bash -e, and a failed fetch must still reach the retry
+            python -m camoucat fetch || true
+            if python - <<'EOF'
+          from camoucat.sync_api import Camoucat
+          with Camoucat(headless=True, telemetry=False) as b:
+              print(b.version)
+          EOF
+            then
+              echo "Camoucat browser installed."
               exit 0
             fi
-            echo "Camoufox browser still missing after attempt $attempt/3."
+            echo "Camoucat browser still missing after attempt $attempt/3."
             [ "$attempt" -lt 3 ] && sleep 15
           done
-          echo "::error::Camoufox browser fetch failed after 3 attempts — not running the price check."
+          echo "::error::Camoucat browser fetch failed after 3 attempts — not running the price check."
           exit 1
       - name: Run price check
         env:

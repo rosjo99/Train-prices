@@ -1,6 +1,6 @@
-"""Diagnostic: can Camoufox reach TPE pages?
+"""Diagnostic: can Camoucat reach TPE pages?
 
-This probe intentionally uses Camoufox rather than Playwright Chromium.
+This probe intentionally uses Camoucat rather than Playwright Chromium.
 
 It records:
 - final URL and title
@@ -39,7 +39,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from camoufox.sync_api import Camoufox, NewContext
+from camoucat.sync_api import Camoucat, NewContext
 from playwright.sync_api import Browser, BrowserContext, Page
 
 
@@ -55,7 +55,7 @@ PROXIES = [
 # Keep a fixed browser configuration per proxy if desired.
 #
 # IMPORTANT:
-# Do not put a Chrome User-Agent here. Camoufox is Firefox-based and
+# Do not put a Chrome User-Agent here. Camoucat is Firefox-based and
 # generates a consistent Firefox fingerprint. The key is to keep the same
 # proxy -> configuration pairing rather than pretending to be Chrome.
 PROXY_CONFIG_MAP: dict[str, dict[str, Any]] = {
@@ -532,49 +532,50 @@ def main() -> int:
         proxy_url = None
 
     proxy_config = None
-    camoufox_config: dict[str, Any] = {}
+    camoucat_config: dict[str, Any] = {}
 
     if proxy_url:
         proxy_config = parse_proxy(proxy_url)
-        camoufox_config.update(
+        camoucat_config.update(
             PROXY_CONFIG_MAP.get(proxy_url, {})
         )
 
-    # Camoufox is Firefox-based. Let Camoufox generate a coherent
+    # Camoucat is Firefox-based. Let Camoucat generate a coherent
     # fingerprint rather than injecting Chrome-specific navigator/WebGL
     # patches after the fact.
     #
     # geoip=True is particularly important when a proxy is supplied:
-    # Camoufox can derive location/timezone information from the proxy exit IP.
-    camoufox_config.update(
+    # Camoucat can derive location/timezone information from the proxy exit IP.
+    camoucat_config.update(
         {
             "headless": not args.headed,
             "humanize": True,
             "geoip": bool(proxy_config),
             "locale": "en-GB,en-US,en",
-            "os": camoufox_config.get("os", "windows"),
+            "os": camoucat_config.get("os", "windows"),
+            "telemetry": False,
         }
     )
 
     if proxy_config:
-        camoufox_config["proxy"] = proxy_config
+        camoucat_config["proxy"] = proxy_config
 
     print(
-        "[info] Browser=Camoufox "
+        "[info] Browser=Camoucat "
         f"proxy={proxy_url or 'none'} "
-        f"config={camoufox_config}"
+        f"config={camoucat_config}"
     )
 
     results: list[dict[str, Any]] = []
 
     try:
-        with Camoufox(**camoufox_config) as browser:
-            # NewContext is Camoufox's fingerprint-aware context creator.
+        with Camoucat(**camoucat_config) as browser:
+            # NewContext is Camoucat's fingerprint-aware context creator.
             # It generates a coherent browser identity instead of relying
             # on the manual webdriver/canvas/WebGL patches used previously.
             context = NewContext(
                 browser,
-                os=camoufox_config.get("os"),
+                os=camoucat_config.get("os"),
                 locale="en-GB,en-US,en",
                 timezone_id="Europe/London"
                 if not proxy_config
@@ -614,7 +615,7 @@ def main() -> int:
     except Exception as exc:
         error = {
             "ok": False,
-            "stage": "camoufox_launch",
+            "stage": "camoucat_launch",
             "error": repr(exc),
         }
 
@@ -626,12 +627,12 @@ def main() -> int:
         )
 
         print(
-            f"[error] Camoufox launch failed: {exc}",
+            f"[error] Camoucat launch failed: {exc}",
             file=sys.stderr,
         )
 
     summary = {
-        "browser": "Camoufox",
+        "browser": "Camoucat",
         "proxy": proxy_url or None,
         "results": results,
     }
