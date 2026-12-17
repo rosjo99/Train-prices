@@ -1,10 +1,10 @@
 """Tests for src.scraper.
 
 No test in this file ever launches a real browser or makes a real network
-call: `camoufox.sync_api.Camoufox` and `camoufox.sync_api.NewContext` are
-always monkeypatched to a set of fake objects (FakeCamoufoxFactory/
+call: `camoucat.sync_api.Camoucat` and `camoucat.sync_api.NewContext` are
+always monkeypatched to a set of fake objects (FakeCamoucatFactory/
 FakeBrowser/FakeContext/FakePage/FakeResponse below) that mimic just
-enough of the Camoufox/Playwright sync API surface for src.scraper to
+enough of the Camoucat/Playwright sync API surface for src.scraper to
 drive. See docs/plans/005-migrate-to-tpe.md Task 3/§6.2 for the
 acceptance criteria these tests transcribe.
 """
@@ -36,7 +36,7 @@ API_RESPONSE_URL = "https://api.tpexpress.co.uk/jp/journey-plan"
 
 
 # ---------------------------------------------------------------------------
-# Fakes: a minimal stand-in for the bits of Camoufox/Playwright's sync API
+# Fakes: a minimal stand-in for the bits of Camoucat/Playwright's sync API
 # that src.scraper touches.
 # ---------------------------------------------------------------------------
 
@@ -150,14 +150,14 @@ def fake_new_context(browser: FakeBrowser, **kwargs: Any) -> FakeContext:
     return FakeContext(browser._page)
 
 
-class FakeCamoufoxCM:
-    """The object returned by calling FakeCamoufoxFactory(...), mimicking
-    `Camoufox(...)` — a context manager whose __enter__ does the actual
+class FakeCamoucatCM:
+    """The object returned by calling FakeCamoucatFactory(...), mimicking
+    `Camoucat(...)` — a context manager whose __enter__ does the actual
     "launch" (and so is where a missing-binary error would surface, same
-    as real Camoufox).
+    as real Camoucat).
     """
 
-    def __init__(self, factory: "FakeCamoufoxFactory", kwargs: dict[str, Any]):
+    def __init__(self, factory: "FakeCamoucatFactory", kwargs: dict[str, Any]):
         self._factory = factory
         self.kwargs = kwargs
 
@@ -174,11 +174,11 @@ class FakeCamoufoxCM:
         return False
 
 
-class FakeCamoufoxFactory:
+class FakeCamoucatFactory:
     """Replaces ScenarioChromium: hands out one page per __enter__() call,
     in order, so a test can script what happens attempt-by-attempt. Called
-    with (headless=..., humanize=..., locale=...), exactly like the real
-    `Camoufox(...)` constructor.
+    with (headless=..., humanize=..., locale=..., telemetry=...), exactly
+    like the real `Camoucat(...)` constructor.
     """
 
     def __init__(self, pages: list[FakePage] | None = None, launch_raises: Exception | None = None):
@@ -186,21 +186,23 @@ class FakeCamoufoxFactory:
         self.launch_raises = launch_raises
         self.launch_calls = 0
         self.browsers: list[FakeBrowser] = []
+        self.launch_kwargs: list[dict[str, Any]] = []
 
-    def __call__(self, **kwargs: Any) -> FakeCamoufoxCM:
-        return FakeCamoufoxCM(self, kwargs)
+    def __call__(self, **kwargs: Any) -> FakeCamoucatCM:
+        self.launch_kwargs.append(kwargs)
+        return FakeCamoucatCM(self, kwargs)
 
 
-def install_fake_camoufox(monkeypatch: pytest.MonkeyPatch, factory: FakeCamoufoxFactory) -> None:
-    """Monkeypatch camoufox.sync_api.Camoufox/NewContext.
+def install_fake_camoucat(monkeypatch: pytest.MonkeyPatch, factory: FakeCamoucatFactory) -> None:
+    """Monkeypatch camoucat.sync_api.Camoucat/NewContext.
 
     src.scraper imports these from inside _attempt_once/_launch_browser,
-    so patching the attributes on the camoufox.sync_api module (not on
+    so patching the attributes on the camoucat.sync_api module (not on
     src.scraper) is what actually takes effect — same reason the NRE-era
     version of this file patched playwright.sync_api.sync_playwright.
     """
-    monkeypatch.setattr("camoufox.sync_api.Camoufox", factory)
-    monkeypatch.setattr("camoufox.sync_api.NewContext", fake_new_context)
+    monkeypatch.setattr("camoucat.sync_api.Camoucat", factory)
+    monkeypatch.setattr("camoucat.sync_api.NewContext", fake_new_context)
 
 
 @pytest.fixture(autouse=True)
@@ -242,12 +244,12 @@ def _small_page_budget(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_no_top_level_playwright_import():
-    """Neither Playwright nor Camoufox may be imported at module level, so
+    """Neither Playwright nor Camoucat may be imported at module level, so
     that `import src.scraper` never requires a browser build to be present.
     """
     source = (REPO_ROOT / "src" / "scraper.py").read_text(encoding="utf-8")
     tree = ast.parse(source)
-    banned_prefixes = ("playwright", "camoufox")
+    banned_prefixes = ("playwright", "camoucat")
     for node in tree.body:  # module-level statements only
         if isinstance(node, ast.Import):
             for alias in node.names:
@@ -338,7 +340,7 @@ def test_looks_hijacked(current_url, expected):
 
 
 # ---------------------------------------------------------------------------
-# Successful end-to-end flow (fake Camoufox)
+# Successful end-to-end flow (fake Camoucat)
 # ---------------------------------------------------------------------------
 
 
@@ -349,13 +351,24 @@ def _journey_plan_response(body: dict[str, Any]) -> FakeResponse:
 def test_successful_fetch_returns_captured_json_body(monkeypatch):
     body = {"links": {}, "result": {"outward": []}}
     page = FakePage(responses=[_journey_plan_response(body)])
-    factory = FakeCamoufoxFactory(pages=[page])
-    install_fake_camoufox(monkeypatch, factory)
+    factory = FakeCamoucatFactory(pages=[page])
+    install_fake_camoucat(monkeypatch, factory)
 
     result = scraper.fetch_journey_search(date(2026, 9, 8), attempts=1)
 
     assert result == body
     assert factory.launch_calls == 1
+
+
+def test_launch_disables_telemetry(monkeypatch):
+    body = {"links": {}, "result": {"outward": []}}
+    page = FakePage(responses=[_journey_plan_response(body)])
+    factory = FakeCamoucatFactory(pages=[page])
+    install_fake_camoucat(monkeypatch, factory)
+
+    scraper.fetch_journey_search(date(2026, 9, 8), attempts=1)
+
+    assert factory.launch_kwargs[0]["telemetry"] is False
 
 
 def test_context_route_is_registered_before_new_page(monkeypatch):
@@ -365,8 +378,8 @@ def test_context_route_is_registered_before_new_page(monkeypatch):
     """
     body = {"links": {}, "result": {"outward": []}}
     page = FakePage(responses=[_journey_plan_response(body)])
-    factory = FakeCamoufoxFactory(pages=[page])
-    install_fake_camoufox(monkeypatch, factory)
+    factory = FakeCamoucatFactory(pages=[page])
+    install_fake_camoucat(monkeypatch, factory)
 
     scraper.fetch_journey_search(date(2026, 9, 8), attempts=1)
 
@@ -393,8 +406,8 @@ def test_sibling_endpoint_on_same_host_is_ignored_even_if_it_arrives_last(monkey
     # matching on host alone keeps overwriting `captured` on every
     # same-host response with no path check.
     page = FakePage(responses=[real_response, sibling_response])
-    factory = FakeCamoufoxFactory(pages=[page])
-    install_fake_camoufox(monkeypatch, factory)
+    factory = FakeCamoucatFactory(pages=[page])
+    install_fake_camoucat(monkeypatch, factory)
 
     result = scraper.fetch_journey_search(date(2026, 9, 8), attempts=1)
 
@@ -405,8 +418,8 @@ def test_sibling_endpoint_on_same_host_is_ignored_even_if_it_arrives_last(monkey
 def test_cookie_banner_present_or_absent_both_succeed(monkeypatch, banner_present):
     body = {"links": {}, "result": {"outward": []}}
     page = FakePage(responses=[_journey_plan_response(body)], banner_present=banner_present)
-    factory = FakeCamoufoxFactory(pages=[page])
-    install_fake_camoufox(monkeypatch, factory)
+    factory = FakeCamoucatFactory(pages=[page])
+    install_fake_camoucat(monkeypatch, factory)
 
     result = scraper.fetch_journey_search(date(2026, 9, 8), attempts=1)
 
@@ -421,8 +434,8 @@ def test_cookie_banner_present_or_absent_both_succeed(monkeypatch, banner_presen
 
 def test_no_response_raises_timeout_not_empty_success(monkeypatch):
     page = FakePage(responses=[])
-    factory = FakeCamoufoxFactory(pages=[page])
-    install_fake_camoufox(monkeypatch, factory)
+    factory = FakeCamoucatFactory(pages=[page])
+    install_fake_camoucat(monkeypatch, factory)
 
     with pytest.raises(scraper.TimeoutScrapeError):
         scraper.fetch_journey_search(date(2026, 9, 8), attempts=1)
@@ -436,8 +449,8 @@ def test_no_response_raises_timeout_not_empty_success(monkeypatch):
 def test_blocked_via_403_status_raises_blocked_error(monkeypatch):
     body_response = FakeResponse(url=API_RESPONSE_URL, status=403, body=None)
     page = FakePage(responses=[body_response])
-    factory = FakeCamoufoxFactory(pages=[page])
-    install_fake_camoufox(monkeypatch, factory)
+    factory = FakeCamoucatFactory(pages=[page])
+    install_fake_camoucat(monkeypatch, factory)
 
     with pytest.raises(scraper.BlockedError):
         scraper.fetch_journey_search(date(2026, 9, 8), attempts=1)
@@ -445,8 +458,8 @@ def test_blocked_via_403_status_raises_blocked_error(monkeypatch):
 
 def test_blocked_via_strong_marker_content_raises_blocked_error(monkeypatch):
     page = FakePage(responses=[], content="oops, are you a robot?")
-    factory = FakeCamoufoxFactory(pages=[page])
-    install_fake_camoufox(monkeypatch, factory)
+    factory = FakeCamoucatFactory(pages=[page])
+    install_fake_camoucat(monkeypatch, factory)
 
     with pytest.raises(scraper.BlockedError):
         scraper.fetch_journey_search(date(2026, 9, 8), attempts=1)
@@ -465,8 +478,8 @@ def test_harmless_recaptcha_key_in_page_content_does_not_raise_blocked_error(mon
         responses=[_journey_plan_response(body)],
         content='"googleRecaptchaKey":"6Le4ESkTAAAAAIW-1dS_obXeJ1oOlztiaNZ31hOE"',
     )
-    factory = FakeCamoufoxFactory(pages=[page])
-    install_fake_camoufox(monkeypatch, factory)
+    factory = FakeCamoucatFactory(pages=[page])
+    install_fake_camoucat(monkeypatch, factory)
 
     result = scraper.fetch_journey_search(date(2026, 9, 8), attempts=1)
 
@@ -476,8 +489,8 @@ def test_harmless_recaptcha_key_in_page_content_does_not_raise_blocked_error(mon
 def test_blocked_error_retried_at_most_once(monkeypatch, _no_real_sleep):
     blocked_response = FakeResponse(url=API_RESPONSE_URL, status=403, body=None)
     pages = [FakePage(responses=[blocked_response]) for _ in range(3)]
-    factory = FakeCamoufoxFactory(pages=pages)
-    install_fake_camoufox(monkeypatch, factory)
+    factory = FakeCamoucatFactory(pages=pages)
+    install_fake_camoucat(monkeypatch, factory)
 
     with pytest.raises(scraper.BlockedError):
         scraper.fetch_journey_search(date(2026, 9, 8), attempts=3)
@@ -498,8 +511,8 @@ def test_hijacked_raises_and_is_retried_at_most_once(monkeypatch, _no_real_sleep
         FakePage(responses=[], url="https://www.booking.com/searchresults.html")
         for _ in range(3)
     ]
-    factory = FakeCamoufoxFactory(pages=pages)
-    install_fake_camoufox(monkeypatch, factory)
+    factory = FakeCamoucatFactory(pages=pages)
+    install_fake_camoucat(monkeypatch, factory)
 
     with pytest.raises(scraper.HijackedError):
         scraper.fetch_journey_search(date(2026, 9, 8), attempts=3)
@@ -518,8 +531,8 @@ def test_retry_backoff_and_fresh_context_each_attempt(monkeypatch, _no_real_slee
     failing_page_1 = FakePage(responses=[])  # -> TimeoutScrapeError
     failing_page_2 = FakePage(responses=[])  # -> TimeoutScrapeError
     succeeding_page = FakePage(responses=[_journey_plan_response(ok_body)])
-    factory = FakeCamoufoxFactory(pages=[failing_page_1, failing_page_2, succeeding_page])
-    install_fake_camoufox(monkeypatch, factory)
+    factory = FakeCamoucatFactory(pages=[failing_page_1, failing_page_2, succeeding_page])
+    install_fake_camoucat(monkeypatch, factory)
 
     result = scraper.fetch_journey_search(date(2026, 9, 8), attempts=3)
 
@@ -532,8 +545,8 @@ def test_retry_backoff_and_fresh_context_each_attempt(monkeypatch, _no_real_slee
 
 def test_all_attempts_failing_raises_after_backoff(monkeypatch, _no_real_sleep):
     pages = [FakePage(responses=[]) for _ in range(3)]
-    factory = FakeCamoufoxFactory(pages=pages)
-    install_fake_camoufox(monkeypatch, factory)
+    factory = FakeCamoucatFactory(pages=pages)
+    install_fake_camoucat(monkeypatch, factory)
 
     with pytest.raises(scraper.TimeoutScrapeError):
         scraper.fetch_journey_search(date(2026, 9, 8), attempts=3)
@@ -543,23 +556,22 @@ def test_all_attempts_failing_raises_after_backoff(monkeypatch, _no_real_sleep):
 
 
 # ---------------------------------------------------------------------------
-# Camoufox binary missing
+# Camoucat binary missing
 # ---------------------------------------------------------------------------
 
 
-def test_missing_camoufox_binary_gives_actionable_message(monkeypatch, _no_real_sleep):
+def test_missing_camoucat_binary_gives_actionable_message(monkeypatch, _no_real_sleep):
     launch_error = RuntimeError(
-        "Executable doesn't exist at /root/.cache/camoufox/camoufox-1234/camoufox\n"
-        "Looks like Camoufox was just installed. Please run:\n\n"
-        "    python -m camoufox fetch\n"
+        "Camoucat is not installed at /root/.cache/camoucat/camoucat-1234/camoucat. "
+        "Please run `camoucat fetch` to install."
     )
-    factory = FakeCamoufoxFactory(pages=[], launch_raises=launch_error)
-    install_fake_camoufox(monkeypatch, factory)
+    factory = FakeCamoucatFactory(pages=[], launch_raises=launch_error)
+    install_fake_camoucat(monkeypatch, factory)
 
     with pytest.raises(scraper.ScraperError) as exc_info:
         scraper.fetch_journey_search(date(2026, 9, 8), attempts=1)
 
-    assert "python -m camoufox fetch" in str(exc_info.value)
+    assert "python -m camoucat fetch" in str(exc_info.value)
 
 
 # ---------------------------------------------------------------------------
@@ -572,8 +584,8 @@ def test_slow_network_hits_hard_page_budget(monkeypatch):
     # give up once PAGE_BUDGET_SECONDS (set tiny by the autouse fixture)
     # elapses, not hang forever.
     page = FakePage(responses=[])
-    factory = FakeCamoufoxFactory(pages=[page])
-    install_fake_camoufox(monkeypatch, factory)
+    factory = FakeCamoucatFactory(pages=[page])
+    install_fake_camoucat(monkeypatch, factory)
 
     with pytest.raises(scraper.TimeoutScrapeError):
         scraper.fetch_journey_search(date(2026, 9, 8), attempts=1)
@@ -586,8 +598,8 @@ def test_slow_network_hits_hard_page_budget(monkeypatch):
 
 def test_navigation_timeout_raises_timeout_scrape_error(monkeypatch):
     page = FakePage(goto_raises=PlaywrightTimeoutError("Timeout 45000ms exceeded"))
-    factory = FakeCamoufoxFactory(pages=[page])
-    install_fake_camoufox(monkeypatch, factory)
+    factory = FakeCamoucatFactory(pages=[page])
+    install_fake_camoucat(monkeypatch, factory)
 
     with pytest.raises(scraper.TimeoutScrapeError):
         scraper.fetch_journey_search(date(2026, 9, 8), attempts=1)
@@ -601,8 +613,8 @@ def test_navigation_timeout_raises_timeout_scrape_error(monkeypatch):
 def test_final_failure_writes_artifacts_before_raising(monkeypatch, tmp_path):
     partly_captured = FakeResponse(url=API_RESPONSE_URL, status=200, body=None, bad_json=True)
     page = FakePage(responses=[partly_captured], content="<html>no luck</html>")
-    factory = FakeCamoufoxFactory(pages=[page])
-    install_fake_camoufox(monkeypatch, factory)
+    factory = FakeCamoucatFactory(pages=[page])
+    install_fake_camoucat(monkeypatch, factory)
 
     artifacts_dir = tmp_path / "artifacts"
     travel_date = date(2026, 9, 8)
@@ -625,8 +637,8 @@ def test_final_failure_writes_artifacts_before_raising(monkeypatch, tmp_path):
 
 def test_no_artifacts_written_when_artifacts_dir_is_none(monkeypatch):
     page = FakePage(responses=[])
-    factory = FakeCamoufoxFactory(pages=[page])
-    install_fake_camoufox(monkeypatch, factory)
+    factory = FakeCamoucatFactory(pages=[page])
+    install_fake_camoucat(monkeypatch, factory)
 
     # Should simply raise, with no filesystem side effects and no crash
     # from a missing artifacts_dir.

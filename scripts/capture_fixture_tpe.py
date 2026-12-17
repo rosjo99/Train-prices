@@ -3,7 +3,7 @@
 Unlike scripts/capture_fixture.py (NRE, now retired), TPE serves its fares
 from a POST fetch (api.tpexpress.co.uk/jp/journey-plan) whose response
 body Playwright's response.json() can read directly — no XHR replay
-needed. This script drives the same Camoufox browser + deep-link approach
+needed. This script drives the same Camoucat browser + deep-link approach
 scripts/probe_camoufox_tpe.py already validated, dismisses the
 Usercentrics cookie banner, and dumps the first captured journey-plan
 response (request payload too, for reference) to --out.
@@ -24,7 +24,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from camoufox.sync_api import Camoufox, NewContext
+from camoucat.sync_api import Camoucat, NewContext
 
 JOURNEY_PLAN_PATH = "/jp/journey-plan"
 
@@ -99,7 +99,9 @@ def main(argv: list[str] | None = None) -> int:
         except Exception as exc:
             print(f"[warn] response handler error: {exc}", file=sys.stderr)
 
-    with Camoufox(headless=not args.headed, humanize=True, locale="en-GB") as browser:
+    with Camoucat(
+        headless=not args.headed, humanize=True, locale="en-GB", telemetry=False
+    ) as browser:
         context = NewContext(
             browser,
             locale="en-GB",

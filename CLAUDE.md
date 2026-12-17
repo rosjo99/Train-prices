@@ -16,12 +16,12 @@
 ## Repo map
 
 - `src/` — the tool itself: `main.py` (scheduler/entrypoint), `scraper.py`
-  (Camoufox browser automation), `parser.py` (fare extraction),
+  (Camoucat browser automation), `parser.py` (fare extraction),
   `notifier.py` (email), `term_dates.py` (term/day gating),
   `booked_dates.py`, `price_log.py`, `config.py`, `models.py`.
 - `tests/` — one test file per `src/` module, plus `tests/fixtures/`.
 - `scripts/` — one-off/diagnostic scripts (fixture capture, term export,
-  Camoufox probing), not part of the scheduled run.
+  Camoucat probing), not part of the scheduled run.
 - `site/` — static booked-dates viewer (plain HTML/CSS/JS).
 - `docs/plans/` — implementation plans and the measured evidence behind
   every constant in Tech decisions; read the specific plan referenced
@@ -60,8 +60,9 @@ summary an agent needs to write correct code, not the history of how we
 got here.
 
 - **Language:** Python 3.12. Dependencies pinned in `requirements.txt`
-  (`camoufox[geoip]` — which brings Playwright with it, since Camoufox
-  drives it under the hood — `requests`, `pytest`). Money uses
+  (`camoucat[geoip]` — which brings Playwright with it, since Camoucat
+  drives it under the hood; the library pins its own paired browser
+  build — `requests`, `pytest`). Money uses
   `decimal.Decimal`, never `float`; all dates/times go through
   `zoneinfo.ZoneInfo("Europe/London")`, never a naive clock read.
 - **Retailer: TransPennine Express (`ticket.tpexpress.co.uk`).** No bot
@@ -72,12 +73,12 @@ got here.
   scraped, and Trainline was rejected before that for DataDome bot
   protection — see `docs/plans/001-train-price-alert.md` for that
   history, kept as a record, not as the current state.
-- **Scraping approach:** Camoufox (headless, `humanize=True`, Firefox-
+- **Scraping approach:** Camoucat (headless, `humanize=True`, Firefox-
   based) rather than plain Playwright/Chromium — mandated by this file
   for any booking platform other than NRE, and validated live against the
   real TPE site (see `scripts/capture_fixture_tpe.py`, the reference
-  implementation). Launch shape: `with Camoufox(headless=True,
-  humanize=True, locale="en-GB") as browser:` then `NewContext(browser,
+  implementation). Launch shape: `with Camoucat(headless=True,
+  humanize=True, locale="en-GB", telemetry=False) as browser:` then `NewContext(browser,
   locale="en-GB", timezone_id="Europe/London", viewport=...)`. Navigates
   straight to a fully-parameterised deep-link URL —
   `https://ticket.tpexpress.co.uk/journeys-grid/{origin}/{destination}/{date}T{hour}:{minute}//1//{railcard}x1?...`
@@ -119,7 +120,7 @@ got here.
   disables scheduled workflows after 60 days of repo inactivity — any
   commit or manual dispatch re-arms them.
 - **Concurrency:** up to `src.main.PARALLEL_DATES` (8) travel dates
-  scraped at once, each its own Camoufox instance, via a continuous
+  scraped at once, each its own Camoucat instance, via a continuous
   queue scheduler in `main()` (`src/main.py`) — a rolling window
   refilled as soon as any scrape finishes, not fixed batches. Results
   are finalized (logged, counted toward `MAX_CONSECUTIVE_FAILURES`,
@@ -329,7 +330,7 @@ mechanical edit the user already described in full.
 ## Challenge inefficient requests
 
 Don't blindly do things that would unnecessarily: scrape more dates or
-run more Camoufox instances than the task needs; duplicate logic that
+run more Camoucat instances than the task needs; duplicate logic that
 `term_dates.py`/`booked_dates.py`/`price_log.py` already provides;
 widen `docs/plans/` scope beyond the plan at hand; or combine unrelated
 cleanup with the requested change. If there's a concrete efficiency or

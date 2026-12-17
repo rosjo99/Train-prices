@@ -1,13 +1,13 @@
-"""Camoufox-driven scraper for TransPennine Express' own booking engine
+"""Camoucat-driven scraper for TransPennine Express' own booking engine
 (ticket.tpexpress.co.uk journeys-grid).
 
-Camoufox is deliberately **not** imported at module level (neither is
-Playwright, which Camoufox drives under the hood). Importing this module
-must never require the Camoufox browser build to be installed (it's a
+Camoucat is deliberately **not** imported at module level (neither is
+Playwright, which Camoucat drives under the hood). Importing this module
+must never require the Camoucat browser build to be installed (it's a
 sizeable download only needed at scrape time, e.g. in CI or when actually
 running a check) — `import src.scraper` must succeed in any environment,
 including one with no browser installed at all, so unit tests for the
-rest of the codebase never need a browser. Every `from camoufox.sync_api
+rest of the codebase never need a browser. Every `from camoucat.sync_api
 import ...` (and every `from playwright.sync_api import ...`) lives
 inside the functions that actually launch a browser.
 
@@ -37,7 +37,7 @@ for an unattended daily job, since the page loads third-party scripts
 (Usercentrics CMP, Google Maps, PayPal) outside our control — see
 HijackedError's docstring.
 
-Why Camoufox: CLAUDE.md mandates Camoufox for booking platforms other
+Why Camoucat: CLAUDE.md mandates Camoucat for booking platforms other
 than NRE, and it's what was validated live against the real TPE site (see
 scripts/capture_fixture_tpe.py, the reference this module's launch shape
 was copied from verbatim).
@@ -459,32 +459,32 @@ def _write_failure_artifacts(
             logger.warning("could not write captured response", exc_info=True)
 
 
-def _launch_browser(camoufox_cm: Any) -> Any:
-    """Enter a Camoufox context manager, translating a missing-binary
+def _launch_browser(camoucat_cm: Any) -> Any:
+    """Enter a Camoucat context manager, translating a missing-binary
     error into a clear, actionable message.
 
-    Camoufox is a context manager (`with Camoufox(...) as browser:`), and
+    Camoucat is a context manager (`with Camoucat(...) as browser:`), and
     the actual browser process is launched on `__enter__`, not on
-    construction — so that's the call this wraps. Camoufox's own missing-
+    construction — so that's the call this wraps. Camoucat's own missing-
     browser exception type is not known (not guessed at here — see
     docs/plans/005-migrate-to-tpe.md §4.2 item 3), so any exception is
     caught here and its message inspected for the usual missing-binary
     vocabulary before deciding how to re-raise.
     """
     try:
-        return camoufox_cm.__enter__()
+        return camoucat_cm.__enter__()
     except Exception as exc:
         message = str(exc)
         lowered = message.lower()
         if any(
             marker in lowered
-            for marker in ("camoufox", "fetch", "not found", "executable", "no such file")
+            for marker in ("camoucat", "fetch", "not found", "executable", "no such file")
         ):
             raise ScraperError(
-                "Camoufox browser not found. Run `python -m camoufox fetch` "
+                "Camoucat browser not found. Run `python -m camoucat fetch` "
                 f"and retry. (original error: {message})"
             ) from exc
-        raise ScraperError(f"failed to launch Camoufox: {message}") from exc
+        raise ScraperError(f"failed to launch Camoucat: {message}") from exc
 
 
 def _attempt_once(travel_date: date, *, artifacts_dir: Path | None) -> dict[str, Any]:
@@ -493,18 +493,19 @@ def _attempt_once(travel_date: date, *, artifacts_dir: Path | None) -> dict[str,
     HijackedError/TimeoutScrapeError on failure, writing debug artifacts
     first if artifacts_dir is set.
     """
-    from camoufox.sync_api import Camoufox, NewContext
+    from camoucat.sync_api import Camoucat, NewContext
     from playwright.sync_api import Error as PlaywrightError
     from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
     url = _build_journey_planner_url(travel_date)
     captured: dict[str, Any] = {}
 
-    # _attempt_once owns the Camoufox context manager itself (per plan);
+    # _attempt_once owns the Camoucat context manager itself (per plan);
     # _launch_browser only wraps the __enter__() call, so a launch
     # failure still gets translated into an actionable ScraperError.
-    camoufox_cm = Camoufox(headless=True, humanize=True, locale="en-GB")
-    browser = _launch_browser(camoufox_cm)
+    # telemetry defaults on and phones home to api.camoufox.com
+    camoucat_cm = Camoucat(headless=True, humanize=True, locale="en-GB", telemetry=False)
+    browser = _launch_browser(camoucat_cm)
     page = None
     context = None
     try:
@@ -559,7 +560,7 @@ def _attempt_once(travel_date: date, *, artifacts_dir: Path | None) -> dict[str,
                 except Exception:
                     logger.debug("error closing context", exc_info=True)
     finally:
-        camoufox_cm.__exit__(None, None, None)
+        camoucat_cm.__exit__(None, None, None)
 
 
 def fetch_journey_search(
